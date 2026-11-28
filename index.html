@@ -65,9 +65,9 @@ small{color:var(--mute)}
 
   <section>
     <h2>Composition code</h2>
-    <small>The file must export a component named <code>MyComp</code>.</small>
+    <small>Needs a default export (or a component named <code>MyComp</code>). If the code has <code>compositionConfig</code>, its size and length are used.</small>
     <textarea id="code" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
-    <div style="margin-top:8px"><button id="load">Load code from repo</button></div>
+    <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button id="open">Open file from this device</button><button id="load">Load code from repo</button><input type="file" id="file" accept=".tsx,.ts,.jsx,.txt" hidden></div>
   </section>
 
   <section id="result" hidden>
@@ -82,20 +82,28 @@ small{color:var(--mute)}
 
 <script>
 const $ = id => document.getElementById(id);
-const DEFAULT_CODE = `import {AbsoluteFill, interpolate, useCurrentFrame} from 'remotion';
+const DEFAULT_CODE = `import React from 'react';
+import {AbsoluteFill, interpolate, useCurrentFrame} from 'remotion';
 
-export const MyComp = () => {
+export const compositionConfig = {
+  id: 'Hello',
+  durationInSeconds: 5,
+  fps: 30,
+  width: 1080,
+  height: 1920,
+};
+
+const Hello: React.FC = () => {
   const frame = useCurrentFrame();
   const opacity = interpolate(frame, [0, 30], [0, 1], {extrapolateRight: 'clamp'});
-  const scale = interpolate(frame, [0, 60], [0.6, 1], {extrapolateRight: 'clamp'});
   return (
     <AbsoluteFill style={{backgroundColor: '#111', justifyContent: 'center', alignItems: 'center'}}>
-      <h1 style={{color: 'white', fontSize: 120, opacity, transform: \`scale(\${scale})\`}}>
-        Hello from my phone
-      </h1>
+      <h1 style={{color: 'white', fontSize: 120, opacity}}>Hello</h1>
     </AbsoluteFill>
   );
 };
+
+export default Hello;
 `;
 
 // Restore saved values, guess repo from the Pages URL
@@ -149,7 +157,24 @@ function saveSettings() {
   store.set('rs_code', $('code').value);
   ['width','height','fps','duration'].forEach(k => store.set('rs_' + k, $(k).value));
 }
-$('code').addEventListener('input', saveSettings);
+function detectConfig() {
+  const m = $('code').value.match(/compositionConfig\s*=\s*\{([\s\S]*?)\}/);
+  if (!m) return;
+  const get = k => { const r = m[1].match(new RegExp(k + '\\s*:\\s*([\\d.]+)')); return r ? r[1] : null; };
+  [['width','width'],['height','height'],['fps','fps'],['durationInSeconds','duration']].forEach(([k, id]) => {
+    const v = get(k); if (v) $(id).value = v;
+  });
+}
+detectConfig();
+$('code').addEventListener('input', () => { detectConfig(); saveSettings(); });
+$('open').onclick = () => $('file').click();
+$('file').onchange = async () => {
+  const f = $('file').files[0];
+  if (!f) return;
+  $('code').value = await f.text();
+  detectConfig(); saveSettings();
+  say('Opened ' + f.name + '.', 'ok');
+};
 
 $('load').onclick = async () => {
   try {
@@ -157,7 +182,7 @@ $('load').onclick = async () => {
     const res = await gh('/contents/src/Composition.tsx');
     if (!res.ok) throw new Error('Could not load file (' + res.status + '). Check repo name and token.');
     $('code').value = fromB64((await res.json()).content);
-    saveSettings();
+    detectConfig(); saveSettings();
     say('Loaded src/Composition.tsx.', 'ok');
   } catch (e) { say(e.message, 'bad'); }
 };
@@ -171,7 +196,7 @@ $('go').onclick = async () => {
   saveSettings();
   try {
     if (!$('repo').value.includes('/') || !$('token').value) throw new Error('Fill in the repository and access token first.');
-    if (!$('code').value.includes('MyComp')) throw new Error('The code must export a component named MyComp.');
+    if (!/export\s+default|MyComp/.test($('code').value)) throw new Error('The code needs a default export (export default YourComponent).');
 
     say('Checking repository...');
     const repoRes = await gh('');
