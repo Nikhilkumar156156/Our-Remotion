@@ -41,7 +41,7 @@ jobs:
           DUR: ${{ inputs.duration }}
         run: |
           node -e "const e=process.env;require('fs').writeFileSync('src/config.json',JSON.stringify({width:+e.W,height:+e.H,fps:+e.FPS,durationInFrames:Math.max(1,Math.round(+e.DUR * +e.FPS))}))"
-      - run: npx remotion render src/index.ts MyComp out/video.mp4
+      - run: npx remotion render src/index.ts Main out/video.mp4
       - name: Publish video
         env:
           GH_TOKEN: ${{ github.token }}
